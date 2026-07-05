@@ -1,0 +1,114 @@
+// ---------- Gallery ----------
+window.galleryItems = null;
+
+async function loadGallery() {
+  const grid = document.getElementById('gallery-grid');
+  try {
+    const res = await fetch('/api/gallery');
+    const items = await res.json();
+    if (!Array.isArray(items) || items.length === 0) return;
+    window.galleryItems = items;
+    grid.innerHTML = '';
+    items.forEach((item, idx) => {
+      const fig = document.createElement('figure');
+      fig.className = 'gallery-item';
+      const img = document.createElement('img');
+      img.src = '/uploads/' + item.filename;
+      img.alt = item.caption || 'Our work';
+      img.loading = 'lazy';
+      fig.appendChild(img);
+      if (item.caption) {
+        const cap = document.createElement('figcaption');
+        cap.className = 'gallery-caption';
+        cap.textContent = item.caption;
+        fig.appendChild(cap);
+      }
+      fig.addEventListener('click', () => openLightbox(idx));
+      grid.appendChild(fig);
+    });
+    document.dispatchEvent(new CustomEvent('galleryloaded', { detail: items }));
+  } catch (e) {
+    // leave placeholder text in place
+  }
+}
+
+// ---------- Lightbox with prev/next ----------
+const lightbox = document.getElementById('lightbox');
+const lightboxImg = document.getElementById('lightbox-img');
+const lightboxCaption = document.getElementById('lightbox-caption');
+let lightboxIndex = 0;
+
+function showLightboxItem(idx) {
+  const items = window.galleryItems || [];
+  if (!items.length) return;
+  lightboxIndex = (idx + items.length) % items.length;
+  const item = items[lightboxIndex];
+  lightboxImg.src = '/uploads/' + item.filename;
+  lightboxCaption.textContent = item.caption || '';
+}
+
+function openLightbox(idx) {
+  showLightboxItem(idx);
+  lightbox.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeLightbox() {
+  lightbox.hidden = true;
+  lightboxImg.src = '';
+  document.body.style.overflow = '';
+}
+
+document.getElementById('lightbox-close').addEventListener('click', closeLightbox);
+document.getElementById('lightbox-prev').addEventListener('click', e => { e.stopPropagation(); showLightboxItem(lightboxIndex - 1); });
+document.getElementById('lightbox-next').addEventListener('click', e => { e.stopPropagation(); showLightboxItem(lightboxIndex + 1); });
+lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+document.addEventListener('keydown', (e) => {
+  if (lightbox.hidden) return;
+  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'ArrowLeft') showLightboxItem(lightboxIndex - 1);
+  if (e.key === 'ArrowRight') showLightboxItem(lightboxIndex + 1);
+});
+
+// ---------- Contact form ----------
+document.getElementById('contact-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const status = document.getElementById('form-status');
+  const btn = form.querySelector('button[type="submit"]');
+  const data = {
+    name: form.name.value.trim(),
+    phone: form.phone.value.trim(),
+    email: form.email.value.trim(),
+    message: form.message.value.trim()
+  };
+  if (!data.name || !data.phone) {
+    status.textContent = t('form.errRequired');
+    status.className = 'form-status err';
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = t('form.sending');
+  status.className = 'form-status';
+  try {
+    const res = await fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || t('form.errFail'));
+    status.textContent = t('form.success');
+    status.className = 'form-status ok';
+    form.reset();
+  } catch (err) {
+    status.textContent = err.message || t('form.errFail');
+    status.className = 'form-status err';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- Misc ----------
+document.getElementById('year').textContent = new Date().getFullYear();
+loadGallery();

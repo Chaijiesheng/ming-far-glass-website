@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Ming Far Glass &amp; Aluminium</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-body">
+
+<header class="site-header">
+  <div class="container nav-row">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">MF</span>
+      <span class="brand-text">Ming Far <em>Admin</em></span>
+    </a>
+    <nav class="nav-links">
+      <a href="index.html">View Website</a>
+      <button id="logout-btn" class="btn btn-small" hidden>Log out</button>
+    </nav>
+  </div>
+</header>
+
+<!-- Login view -->
+<section id="login-view" class="admin-section" hidden>
+  <div class="login-card">
+    <h1>Admin Login</h1>
+    <p class="muted">Sign in to upload photos and view customer enquiries.</p>
+    <form id="login-form">
+      <label>Username<input type="text" name="username" autocomplete="username" required></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+      <p id="login-status" class="form-status" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<!-- Dashboard view -->
+<section id="dash-view" class="admin-section container" hidden>
+  <h1>Dashboard</h1>
+
+  <div class="admin-tabs">
+    <button class="tab-btn active" data-tab="tab-upload">Upload Photo</button>
+    <button class="tab-btn" data-tab="tab-gallery">Manage Gallery</button>
+    <button class="tab-btn" data-tab="tab-leads">Customer Enquiries <span id="lead-count" class="badge">0</span></button>
+    <button class="tab-btn" data-tab="tab-settings">Settings</button>
+  </div>
+
+  <!-- Upload -->
+  <div id="tab-upload" class="tab-panel active">
+    <div class="panel-card">
+      <h2>Upload a work photo</h2>
+      <p class="muted">Show customers what you've built — finished windows, doors, frames, installations. JPG/PNG/WebP, up to 10 MB.</p>
+      <form id="upload-form">
+        <label class="file-drop">
+          <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" required>
+          <span id="file-label">Click to choose an image…</span>
+        </label>
+        <img id="upload-preview" class="upload-preview" hidden alt="Preview">
+        <label>Caption (shown to customers)
+          <input type="text" name="caption" maxlength="200" placeholder="e.g. Custom aluminium sliding window — Taman Sri Ampang">
+        </label>
+        <button type="submit" class="btn btn-primary">Upload Photo</button>
+        <p id="upload-status" class="form-status" role="status"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Gallery management -->
+  <div id="tab-gallery" class="tab-panel">
+    <div class="panel-card">
+      <h2>Gallery photos</h2>
+      <p class="muted">These photos appear in the "Recent Projects" section of the website.</p>
+      <div id="admin-gallery" class="admin-gallery"></div>
+    </div>
+  </div>
+
+  <!-- Leads -->
+  <div id="tab-leads" class="tab-panel">
+    <div class="panel-card">
+      <h2>Customer enquiries</h2>
+      <p class="muted">People who left their contact through the website. Call them back!</p>
+      <div class="table-wrap">
+        <table id="leads-table">
+          <thead>
+            <tr><th>Date</th><th>Name</th><th>Phone</th><th>Email</th><th>Message</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="leads-empty" class="muted" hidden>No enquiries yet.</p>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="tab-settings" class="tab-panel">
+    <div class="panel-card">
+      <h2>Change admin password</h2>
+      <form id="password-form">
+        <label>New password (min 6 characters)
+          <input type="password" name="newPassword" minlength="6" autocomplete="new-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary">Change Password</button>
+        <p id="password-status" class="form-status" role="status"></p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<script src="js/admin.js"></script>
+</body>
+</html>

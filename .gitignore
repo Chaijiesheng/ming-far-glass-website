@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Runtime data (created on first run) — contains password hash & customer enquiries
+data/
+
+# Uploaded gallery photos (runtime state, not source)
+uploads/
+
+# Raw source photos used by seed.js (large; optional, not needed to run the app)
+Product Image/
+shop image/
+
+# Environment / secrets
+.env
+*.pem
+*.ppk
+*.key
+
+# OS/editor cruft
+.DS_Store
+Thumbs.db
