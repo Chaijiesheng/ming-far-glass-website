@@ -143,6 +143,21 @@ if (!reducedMotion && matchMedia('(hover: hover)').matches) {
   window.addEventListener('resize', () => { if (window.innerWidth > 760 && isOpen()) closeMenu(); });
 })();
 
+// ---------- Reliable smooth-scroll for in-page links ----------
+// Handles the hero buttons, nav links, and brand logo explicitly instead of
+// depending only on native anchor navigation, which can be unreliable on
+// some mobile browsers (e.g. when combined with a sticky header offset).
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    const id = a.getAttribute('href').slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    history.pushState(null, '', '#' + id);
+  });
+});
+
 // ---------- Header state + scroll progress ----------
 const header = document.querySelector('.site-header');
 const progress = document.getElementById('scroll-progress');
