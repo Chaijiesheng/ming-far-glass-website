@@ -167,6 +167,19 @@ are separate — never touch them from here, and vice versa.
    never landed (JS blocked). "Returning visitors" in the summary counts
    unique *identities* with at least one `isReturning: true` visit, not raw
    pageviews, so one person visiting 5 times today is 1 returning visitor.
+10. **Traffic sources are classified at read time, not stored.**
+    `classifyReferrer()` in `server.js` buckets each visit's already-stored
+    `referrer` into Google/Facebook/WhatsApp/etc. (substring match on
+    hostname — deliberately loose, this is analytics not a security
+    boundary), `Direct` for no referrer, `Internal` for same-host referrers
+    (e.g. admin clicking "View Website" — not real acquisition, so it's
+    excluded from the `topSources` breakdown entirely), or the raw hostname
+    for anything unrecognized. Because it's computed from data already on
+    every visit record rather than something a beacon has to report, it
+    applies retroactively to visits recorded before this feature existed —
+    unlike time-on-page/visitor-id, no historical data is "unknown" here.
+    Rendered with the same `renderBarChart()` helper as Top locations
+    (`admin.js`), now shared between both charts.
 
 ## 4. Folder structure
 

@@ -376,6 +376,45 @@ function paginate(list, req) {
   return { items: list.slice(start, start + pageSize), total, page, pageSize };
 }
 
+// Groups a raw referrer URL into a human-readable traffic source. Computed at read time
+// (not stored) so it applies retroactively to every visit ever recorded, not just new ones.
+const REFERRER_SOURCE_PATTERNS = [
+  ['google', 'Google'],
+  ['bing.com', 'Bing'],
+  ['duckduckgo', 'DuckDuckGo'],
+  ['yahoo', 'Yahoo'],
+  ['baidu', 'Baidu'],
+  ['facebook', 'Facebook'],
+  ['fb.me', 'Facebook'],
+  ['instagram', 'Instagram'],
+  ['whatsapp', 'WhatsApp'],
+  ['wa.me', 'WhatsApp'],
+  ['twitter', 'Twitter/X'],
+  ['x.com', 'Twitter/X'],
+  ['t.co', 'Twitter/X'],
+  ['tiktok', 'TikTok'],
+  ['linkedin', 'LinkedIn'],
+  ['youtube', 'YouTube'],
+  ['youtu.be', 'YouTube'],
+  ['telegram', 'Telegram'],
+  ['t.me', 'Telegram']
+];
+
+function classifyReferrer(referrer, siteHost) {
+  if (!referrer) return 'Direct';
+  let host;
+  try {
+    host = new URL(referrer).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return 'Direct';
+  }
+  if (host === siteHost) return 'Internal'; // e.g. admin clicking "View Website" — not real acquisition
+  for (const [needle, label] of REFERRER_SOURCE_PATTERNS) {
+    if (host.includes(needle)) return label;
+  }
+  return host; // unrecognized external site — show its hostname as-is
+}
+
 function countBy(arr, keyFn) {
   const counts = new Map();
   arr.forEach(item => {
@@ -407,6 +446,11 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
   const deviceBreakdown = countBy(visits, v => v.device);
   const durations = visits.map(v => v.duration).filter(d => typeof d === 'number');
   const avgDuration = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
+
+  // "Internal" (e.g. admin clicking "View Website") isn't a real acquisition channel — excluded
+  // here so it doesn't clutter the source breakdown; it's just not what this chart is asking.
+  const acquisitionVisits = visits.filter(v => classifyReferrer(v.referrer, req.hostname) !== 'Internal');
+  const topSources = countBy(acquisitionVisits, v => classifyReferrer(v.referrer, req.hostname));
 
   // Returning is tracked per-identity, not per-pageview: someone's first-ever visit stays
   // isReturning:false forever on that record, so an identity counts as returning if ANY of
@@ -455,6 +499,7 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
       avgDuration,
       weekVisits: weekCount,
       topLocations,
+      topSources,
       deviceBreakdown
     },
     filterOptions: {

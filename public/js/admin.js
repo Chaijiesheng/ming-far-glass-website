@@ -205,7 +205,7 @@ async function loadLeads() {
 // ---------- Visitors ----------
 const visitFilters = { device: '', browser: '', country: '', visitor: '', from: '', to: '', q: '', page: 1 };
 let botsPage = 1;
-let locationsChart = null;
+const barCharts = { locations: null, sources: null };
 
 function locationLabel(v) {
   return [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown';
@@ -217,25 +217,25 @@ function formatDuration(seconds) {
   return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
 }
 
-function renderLocationsChart(topLocations) {
-  const canvas = document.getElementById('locations-chart');
-  const empty = document.getElementById('locations-empty');
-  empty.hidden = topLocations.length > 0;
-  canvas.hidden = topLocations.length === 0;
+function renderBarChart(key, canvasId, emptyId, rows) {
+  const canvas = document.getElementById(canvasId);
+  const empty = document.getElementById(emptyId);
+  empty.hidden = rows.length > 0;
+  canvas.hidden = rows.length === 0;
 
   // Rebuilt on every load rather than updated in place: the chart is often first created
   // while its tab is still hidden (display: none), which sizes the canvas to 0x0 and a
   // manual .resize() call doesn't reliably recover from that — recreating it fresh once
   // the tab is actually visible is cheap at this data size and always sizes correctly.
-  if (locationsChart) { locationsChart.destroy(); locationsChart = null; }
-  if (!topLocations.length) return;
+  if (barCharts[key]) { barCharts[key].destroy(); barCharts[key] = null; }
+  if (!rows.length) return;
 
-  // Chart.js draws horizontal bars with array index 0 at the top; topLocations is already
+  // Chart.js draws horizontal bars with array index 0 at the top; rows is already
   // sorted highest-count-first, so using it as-is puts the highest count on top.
-  const labels = topLocations.map(r => r.key);
-  const counts = topLocations.map(r => r.count);
+  const labels = rows.map(r => r.key);
+  const counts = rows.map(r => r.count);
 
-  locationsChart = new Chart(canvas, {
+  barCharts[key] = new Chart(canvas, {
     type: 'bar',
     data: { labels, datasets: [{ data: counts, backgroundColor: '#0e7ec2', borderRadius: 4, maxBarThickness: 22 }] },
     options: {
@@ -300,7 +300,8 @@ async function loadVisitors() {
   fillSelectOptions(document.getElementById('filter-browser'), filterOptions.browsers, visitFilters.browser);
   fillSelectOptions(document.getElementById('filter-country'), filterOptions.countries, visitFilters.country);
 
-  renderLocationsChart(summary.topLocations);
+  renderBarChart('locations', 'locations-chart', 'locations-empty', summary.topLocations);
+  renderBarChart('sources', 'sources-chart', 'sources-empty', summary.topSources);
 
   const visBody = document.querySelector('#visits-table tbody');
   const visEmpty = document.getElementById('visits-empty');
