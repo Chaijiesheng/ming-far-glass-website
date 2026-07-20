@@ -25,6 +25,8 @@ async function showCorrectView() {
       logoutBtn.hidden = false;
       loadAdminGallery();
       loadLeads();
+      loadVisitors();
+      loadBotVisits();
     } else {
       loginView.hidden = false;
       dashView.hidden = true;
@@ -67,6 +69,9 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById(btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'tab-visitors') { loadVisitors(); loadBotVisits(); }
+    if (btn.dataset.tab === 'tab-leads') loadLeads();
+    if (btn.dataset.tab === 'tab-gallery') loadAdminGallery();
   });
 });
 
@@ -196,6 +201,174 @@ async function loadLeads() {
     tbody.appendChild(tr);
   });
 }
+
+// ---------- Visitors ----------
+const visitFilters = { device: '', browser: '', country: '', from: '', to: '', page: 1 };
+let botsPage = 1;
+
+function locationLabel(v) {
+  return [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown';
+}
+
+function fillSelectOptions(select, values, current) {
+  const keep = select.querySelector('option[value=""]');
+  select.innerHTML = '';
+  select.appendChild(keep);
+  values.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    select.appendChild(opt);
+  });
+  select.value = values.includes(current) ? current : '';
+}
+
+function setPagination(prefix, page, pageSize, total) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  document.getElementById(prefix + '-page-info').textContent =
+    total === 0 ? 'No results' : `Page ${page} of ${totalPages} (${total} total)`;
+  document.getElementById(prefix + '-prev').disabled = page <= 1;
+  document.getElementById(prefix + '-next').disabled = page >= totalPages;
+}
+
+async function loadVisitors() {
+  const params = new URLSearchParams({ page: visitFilters.page, pageSize: 20 });
+  if (visitFilters.device) params.set('device', visitFilters.device);
+  if (visitFilters.browser) params.set('browser', visitFilters.browser);
+  if (visitFilters.country) params.set('country', visitFilters.country);
+  if (visitFilters.from) params.set('from', visitFilters.from);
+  if (visitFilters.to) params.set('to', visitFilters.to);
+
+  const data = await api('/api/admin/visits?' + params.toString()).catch(() => null);
+  if (!data) return;
+  const { summary, filterOptions, items, total, page, pageSize } = data;
+
+  document.getElementById('stat-total').textContent = summary.totalVisits;
+  document.getElementById('stat-unique').textContent = summary.uniqueVisitors;
+  document.getElementById('stat-today').textContent = summary.todayVisits;
+  document.getElementById('stat-week').textContent = summary.weekVisits;
+
+  fillSelectOptions(document.getElementById('filter-device'), filterOptions.devices, visitFilters.device);
+  fillSelectOptions(document.getElementById('filter-browser'), filterOptions.browsers, visitFilters.browser);
+  fillSelectOptions(document.getElementById('filter-country'), filterOptions.countries, visitFilters.country);
+
+  const locBody = document.querySelector('#locations-table tbody');
+  const locEmpty = document.getElementById('locations-empty');
+  locBody.innerHTML = '';
+  locEmpty.hidden = summary.topLocations.length > 0;
+  summary.topLocations.forEach(row => {
+    const tr = document.createElement('tr');
+    const loc = document.createElement('td');
+    loc.textContent = row.key;
+    const cnt = document.createElement('td');
+    cnt.textContent = row.count;
+    tr.append(loc, cnt);
+    locBody.appendChild(tr);
+  });
+
+  const visBody = document.querySelector('#visits-table tbody');
+  const visEmpty = document.getElementById('visits-empty');
+  visBody.innerHTML = '';
+  visEmpty.hidden = items.length > 0;
+  items.forEach(v => {
+    const tr = document.createElement('tr');
+
+    const date = document.createElement('td');
+    date.textContent = new Date(v.timestamp).toLocaleString();
+
+    const loc = document.createElement('td');
+    loc.textContent = locationLabel(v);
+
+    const device = document.createElement('td');
+    device.textContent = v.device;
+
+    const browser = document.createElement('td');
+    browser.textContent = v.browser;
+
+    const ref = document.createElement('td');
+    ref.className = 'referrer';
+    ref.textContent = v.referrer || '—';
+    ref.title = v.referrer || '';
+
+    tr.append(date, loc, device, browser, ref);
+    visBody.appendChild(tr);
+  });
+
+  setPagination('visits', page, pageSize, total);
+}
+
+['filter-device', 'filter-browser', 'filter-country', 'filter-from', 'filter-to'].forEach(id => {
+  document.getElementById(id).addEventListener('change', (e) => {
+    const key = id.replace('filter-', '');
+    visitFilters[key] = e.target.value;
+    visitFilters.page = 1;
+    loadVisitors();
+  });
+});
+
+document.getElementById('filter-clear').addEventListener('click', () => {
+  visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.from = visitFilters.to = '';
+  visitFilters.page = 1;
+  document.getElementById('filter-from').value = '';
+  document.getElementById('filter-to').value = '';
+  loadVisitors();
+});
+
+document.getElementById('visits-prev').addEventListener('click', () => {
+  visitFilters.page = Math.max(1, visitFilters.page - 1);
+  loadVisitors();
+});
+document.getElementById('visits-next').addEventListener('click', () => {
+  visitFilters.page += 1;
+  loadVisitors();
+});
+
+// ---------- Bot & scanner traffic ----------
+async function loadBotVisits() {
+  const params = new URLSearchParams({ page: botsPage, pageSize: 20 });
+  const data = await api('/api/admin/bot-visits?' + params.toString()).catch(() => null);
+  if (!data) return;
+  const { items, total, page, pageSize } = data;
+
+  const body = document.querySelector('#bots-table tbody');
+  const empty = document.getElementById('bots-empty');
+  body.innerHTML = '';
+  empty.hidden = items.length > 0;
+  items.forEach(v => {
+    const tr = document.createElement('tr');
+
+    const date = document.createElement('td');
+    date.textContent = new Date(v.timestamp).toLocaleString();
+
+    const loc = document.createElement('td');
+    loc.textContent = locationLabel(v);
+
+    const p = document.createElement('td');
+    p.className = 'path';
+    p.textContent = v.page;
+    p.title = v.page;
+
+    const device = document.createElement('td');
+    device.textContent = v.device;
+
+    const browser = document.createElement('td');
+    browser.textContent = v.browser;
+
+    tr.append(date, loc, p, device, browser);
+    body.appendChild(tr);
+  });
+
+  setPagination('bots', page, pageSize, total);
+}
+
+document.getElementById('bots-prev').addEventListener('click', () => {
+  botsPage = Math.max(1, botsPage - 1);
+  loadBotVisits();
+});
+document.getElementById('bots-next').addEventListener('click', () => {
+  botsPage += 1;
+  loadBotVisits();
+});
 
 // ---------- Change password ----------
 document.getElementById('password-form').addEventListener('submit', async (e) => {

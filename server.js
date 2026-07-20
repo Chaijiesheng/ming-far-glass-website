@@ -5,11 +5,14 @@ const express = require('express');
 const session = require('express-session');
 const multer = require('multer');
 const bcrypt = require('bcryptjs');
+const geoip = require('geoip-lite');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const MAX_VISITS = 5000; // cap stored visit log so db.json can't grow unbounded
+const MAX_BOT_VISITS = 2000; // separate, smaller cap for bot/scanner traffic
 
 // ---------------------------------------------------------------------------
 // Tiny JSON file database
@@ -25,14 +28,19 @@ function loadDb() {
         passwordHash: bcrypt.hashSync(defaultPassword, 10)
       },
       gallery: [],
-      leads: []
+      leads: [],
+      visits: [],
+      botTraffic: []
     };
     fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
     console.log('First run: created admin account (username "admin", password "' + defaultPassword + '").');
     console.log('Change it by setting ADMIN_PASSWORD before first run, or delete data/db.json to reset.');
     return db;
   }
-  return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  if (!db.visits) db.visits = []; // migrate older db.json files that predate visit tracking
+  if (!db.botTraffic) db.botTraffic = []; // migrate older db.json files that predate bot separation
+  return db;
 }
 
 function saveDb(db) {
@@ -45,9 +53,8 @@ const db = loadDb();
 // App setup
 // ---------------------------------------------------------------------------
 const app = express();
+app.set('trust proxy', true); // site runs behind nginx + Cloudflare in production; needed for req.ip
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
-app.use('/uploads', express.static(UPLOAD_DIR));
 app.use(session({
   secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   resave: false,
@@ -59,6 +66,138 @@ function requireAdmin(req, res, next) {
   if (req.session && req.session.isAdmin) return next();
   res.status(401).json({ error: 'Not logged in' });
 }
+
+// ---------------------------------------------------------------------------
+// Visit logging. This is a single-page site, so a real visitor only ever
+// requests "/" or "/index.html" via a real browser. Anything else (paths like
+// /.env, /.aws/credentials, /success.txt, or a request from a script/crawler
+// UA even on "/") is internet background-noise bot/scanner traffic, not a
+// customer — it's kept, but routed into a separate bot log instead of
+// polluting the real visitor analytics.
+// ---------------------------------------------------------------------------
+const LOGGED_PAGES = new Set(['/', '/index.html']);
+const STATIC_ASSET_RE = /\.(css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|json)$/i;
+const BOT_UA_RE = /bot|crawl|spider|slurp|curl\/|wget\/|python-requests|python-urllib|scrapy|headless|phantomjs|selenium|puppeteer|playwright|go-http-client|okhttp|libwww-perl|httpclient|axios\/|node-fetch|postman|insomnia|masscan|nmap|nikto|sqlmap|dirbuster|gobuster|zgrab|censys|shodan/i;
+
+function isLikelyBot(ua, path) {
+  if (!ua) return true; // real browsers always send a User-Agent
+  if (BOT_UA_RE.test(ua)) return true;
+  if (!LOGGED_PAGES.has(path)) return true; // no human navigates to a made-up path
+  return false;
+}
+
+function clientIp(req) {
+  // Cloudflare sets this to the real visitor IP regardless of proxy hops in between.
+  const cf = req.headers['cf-connecting-ip'];
+  if (cf) return cf.trim();
+  return (req.ip || '').replace(/^::ffff:/, '');
+}
+
+function parseUserAgent(ua) {
+  ua = ua || '';
+  let device = 'Desktop';
+  if (/tablet|ipad/i.test(ua)) device = 'Tablet';
+  else if (/mobile|iphone|android/i.test(ua)) device = 'Mobile';
+
+  let browser = 'Other';
+  if (/edg\//i.test(ua)) browser = 'Edge';
+  else if (/chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/safari\//i.test(ua) && !/chrome/i.test(ua)) browser = 'Safari';
+  else if (/firefox\//i.test(ua)) browser = 'Firefox';
+
+  return { device, browser };
+}
+
+const PRIVATE_IP_RE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fc|fe80:)/i;
+const geoCache = new Map(); // ip -> { city, region, country }, cached for the process lifetime
+
+// Live lookup for richer state/city data than the offline dataset gives for Malaysia.
+// Best-effort: on failure/timeout/rate-limit, the offline geoip-lite fallback is used instead.
+// Uses ip-api.com (HTTP only on the free tier) rather than an HTTPS provider like ipapi.co —
+// ipapi.co's free tier silently rate-limits server-side Node clients (fetch and the core
+// https module both got blocked while curl succeeded, most likely TLS-fingerprint based)
+// while ip-api.com works cleanly and has a more generous no-signup quota (45 req/min).
+async function lookupGeoLive(ip) {
+  if (geoCache.has(ip)) return geoCache.get(ip);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch('http://ip-api.com/json/' + encodeURIComponent(ip), { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.status !== 'success') return null; // e.g. rate-limited or invalid IP
+    const geo = { city: data.city || '', region: data.regionName || '', country: data.countryCode || '' };
+    geoCache.set(ip, geo);
+    return geo;
+  } catch {
+    return null; // network error/timeout — fall back to offline lookup, don't cache the failure
+  }
+}
+
+function offlineGeo(ip) {
+  const geo = geoip.lookup(ip);
+  return geo ? { city: geo.city || '', region: geo.region || '', country: geo.country || '' } : null;
+}
+
+// Enriches a visit's location after the response has already been sent, so the
+// external lookup never adds latency to the visitor's page load.
+async function enrichVisitGeo(visitId, ip) {
+  const geo = (await lookupGeoLive(ip)) || offlineGeo(ip);
+  if (!geo) return;
+  const visit = db.visits.find(v => v.id === visitId);
+  if (!visit) return; // trimmed by the MAX_VISITS cap already
+  visit.city = geo.city;
+  visit.region = geo.region;
+  visit.country = geo.country;
+  saveDb(db);
+}
+
+function logVisit(req) {
+  const ip = clientIp(req);
+  const ua = req.headers['user-agent'] || '';
+  const { device, browser } = parseUserAgent(ua);
+  const bot = isLikelyBot(ua, req.path);
+  const visit = {
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    ip,
+    city: '',
+    region: '',
+    country: '',
+    page: req.path,
+    referrer: (req.headers['referer'] || req.headers['referrer'] || '').slice(0, 300),
+    device,
+    browser
+  };
+
+  if (bot) {
+    // Offline lookup only for bot traffic — fast, free, no need to spend the
+    // live-lookup quota on scan traffic where precision doesn't matter.
+    const geo = ip ? offlineGeo(ip) : null;
+    if (geo) Object.assign(visit, geo);
+    db.botTraffic.push(visit);
+    if (db.botTraffic.length > MAX_BOT_VISITS) db.botTraffic.splice(0, db.botTraffic.length - MAX_BOT_VISITS);
+    saveDb(db);
+    return;
+  }
+
+  db.visits.push(visit);
+  if (db.visits.length > MAX_VISITS) db.visits.splice(0, db.visits.length - MAX_VISITS);
+  saveDb(db);
+  if (ip && !PRIVATE_IP_RE.test(ip)) enrichVisitGeo(visit.id, ip);
+}
+
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/admin') &&
+      !req.path.startsWith('/uploads') && !STATIC_ASSET_RE.test(req.path)) {
+    logVisit(req);
+  }
+  next();
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use('/uploads', express.static(UPLOAD_DIR));
 
 // Image uploads: images only, max 10 MB
 const storage = multer.diskStorage({
@@ -168,6 +307,82 @@ app.delete('/api/admin/leads/:id', requireAdmin, (req, res) => {
   db.leads.splice(idx, 1);
   saveDb(db);
   res.json({ ok: true });
+});
+
+function paginate(list, req) {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
+  const total = list.length;
+  const start = (page - 1) * pageSize;
+  return { items: list.slice(start, start + pageSize), total, page, pageSize };
+}
+
+function countBy(arr, keyFn) {
+  const counts = new Map();
+  arr.forEach(item => {
+    const key = keyFn(item);
+    if (!key) return;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return [...counts.entries()]
+    .map(([key, total]) => ({ key, count: total }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15);
+}
+
+app.get('/api/admin/visits', requireAdmin, (req, res) => {
+  const visits = db.visits;
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+
+  const uniqueIps = new Set(visits.map(v => v.ip)).size;
+  const todayCount = visits.filter(v => now - new Date(v.timestamp).getTime() < dayMs).length;
+  const weekCount = visits.filter(v => now - new Date(v.timestamp).getTime() < 7 * dayMs).length;
+
+  const topLocations = countBy(visits, v => [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown');
+  const deviceBreakdown = countBy(visits, v => v.device);
+
+  // Filters (all optional, combine with AND)
+  let filtered = visits;
+  const { device, browser, country, from, to } = req.query;
+  if (device) filtered = filtered.filter(v => v.device === device);
+  if (browser) filtered = filtered.filter(v => v.browser === browser);
+  if (country) filtered = filtered.filter(v => v.country === country);
+  if (from) {
+    const t = new Date(from).getTime();
+    if (!Number.isNaN(t)) filtered = filtered.filter(v => new Date(v.timestamp).getTime() >= t);
+  }
+  if (to) {
+    const t = new Date(to).getTime() + dayMs - 1; // include the whole "to" day
+    if (!Number.isNaN(t)) filtered = filtered.filter(v => new Date(v.timestamp).getTime() <= t);
+  }
+
+  const { items, total, page, pageSize } = paginate(filtered.slice().reverse(), req);
+
+  res.json({
+    summary: {
+      totalVisits: visits.length,
+      uniqueVisitors: uniqueIps,
+      todayVisits: todayCount,
+      weekVisits: weekCount,
+      topLocations,
+      deviceBreakdown
+    },
+    filterOptions: {
+      devices: [...new Set(visits.map(v => v.device))].filter(Boolean).sort(),
+      browsers: [...new Set(visits.map(v => v.browser))].filter(Boolean).sort(),
+      countries: [...new Set(visits.map(v => v.country))].filter(Boolean).sort()
+    },
+    items,
+    total,
+    page,
+    pageSize
+  });
+});
+
+app.get('/api/admin/bot-visits', requireAdmin, (req, res) => {
+  const { items, total, page, pageSize } = paginate(db.botTraffic.slice().reverse(), req);
+  res.json({ items, total, page, pageSize, totalAllTime: db.botTraffic.length });
 });
 
 app.listen(PORT, () => {

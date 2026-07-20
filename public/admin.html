@@ -47,6 +47,7 @@
     <button class="tab-btn active" data-tab="tab-upload">Upload Photo</button>
     <button class="tab-btn" data-tab="tab-gallery">Manage Gallery</button>
     <button class="tab-btn" data-tab="tab-leads">Customer Enquiries <span id="lead-count" class="badge">0</span></button>
+    <button class="tab-btn" data-tab="tab-visitors">Visitors</button>
     <button class="tab-btn" data-tab="tab-settings">Settings</button>
   </div>
 
@@ -93,6 +94,79 @@
         </table>
       </div>
       <p id="leads-empty" class="muted" hidden>No enquiries yet.</p>
+    </div>
+  </div>
+
+  <!-- Visitors -->
+  <div id="tab-visitors" class="tab-panel">
+    <div class="panel-card">
+      <h2>Website visitors</h2>
+      <p class="muted">Rough location, device, and page views — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose.</p>
+
+      <div class="stat-row">
+        <div class="stat-card"><span id="stat-total" class="stat-num">0</span><span class="stat-label">Total visits</span></div>
+        <div class="stat-card"><span id="stat-unique" class="stat-num">0</span><span class="stat-label">Unique visitors</span></div>
+        <div class="stat-card"><span id="stat-today" class="stat-num">0</span><span class="stat-label">Today</span></div>
+        <div class="stat-card"><span id="stat-week" class="stat-num">0</span><span class="stat-label">Last 7 days</span></div>
+      </div>
+
+      <h3>Top locations</h3>
+      <div class="table-wrap">
+        <table id="locations-table">
+          <thead><tr><th>Location</th><th>Visits</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="locations-empty" class="muted" hidden>No visit data yet.</p>
+
+      <h3>Recent visits</h3>
+      <div class="filter-bar">
+        <label>Device
+          <select id="filter-device"><option value="">All</option></select>
+        </label>
+        <label>Browser
+          <select id="filter-browser"><option value="">All</option></select>
+        </label>
+        <label>Location
+          <select id="filter-country"><option value="">All</option></select>
+        </label>
+        <label>From
+          <input type="date" id="filter-from">
+        </label>
+        <label>To
+          <input type="date" id="filter-to">
+        </label>
+        <button type="button" id="filter-clear" class="btn btn-small">Clear filters</button>
+      </div>
+      <div class="table-wrap">
+        <table id="visits-table">
+          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Referrer</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="visits-empty" class="muted" hidden>No visits recorded yet.</p>
+      <div class="pagination">
+        <button type="button" id="visits-prev" class="btn btn-small">&larr; Prev</button>
+        <span id="visits-page-info" class="muted"></span>
+        <button type="button" id="visits-next" class="btn btn-small">Next &rarr;</button>
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <h2>Bot &amp; scanner traffic</h2>
+      <p class="muted">Automated scans and bots that probed this site (e.g. looking for exposed <code>.env</code> files or known vulnerabilities) — kept separately so it doesn't clutter your real visitor data above. This is normal background internet noise, not a targeted attack; requests here never found anything (nothing sensitive is served outside the public site files).</p>
+      <div class="table-wrap">
+        <table id="bots-table">
+          <thead><tr><th>Date</th><th>Location</th><th>Path requested</th><th>Device</th><th>Browser</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="bots-empty" class="muted" hidden>No bot traffic recorded yet.</p>
+      <div class="pagination">
+        <button type="button" id="bots-prev" class="btn btn-small">&larr; Prev</button>
+        <span id="bots-page-info" class="muted"></span>
+        <button type="button" id="bots-next" class="btn btn-small">Next &rarr;</button>
+      </div>
     </div>
   </div>
 

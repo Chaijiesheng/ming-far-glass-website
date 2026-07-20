@@ -16,6 +16,7 @@ shop image/
 *.pem
 *.ppk
 *.key
+HANDOVER.private.md
 
 # OS/editor cruft
 .DS_Store
