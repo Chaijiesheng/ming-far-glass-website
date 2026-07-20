@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const net = require('net');
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
@@ -78,18 +79,29 @@ function requireAdmin(req, res, next) {
 const LOGGED_PAGES = new Set(['/', '/index.html']);
 const STATIC_ASSET_RE = /\.(css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|map|json)$/i;
 const BOT_UA_RE = /bot|crawl|spider|slurp|curl\/|wget\/|python-requests|python-urllib|scrapy|headless|phantomjs|selenium|puppeteer|playwright|go-http-client|okhttp|libwww-perl|httpclient|axios\/|node-fetch|postman|insomnia|masscan|nmap|nikto|sqlmap|dirbuster|gobuster|zgrab|censys|shodan/i;
+// Exploit/injection payloads that attackers stuff into headers (Referer, User-Agent) rather
+// than the path — a legit browser never sends any of these. `\$\{` alone catches Log4Shell/JNDI
+// probes even when obfuscated with ${env:...} substitution tricks, since real referrers/UAs
+// never contain a literal "${". This app isn't Java/Log4j so none of these are exploitable here
+// — they're just internet-wide scanner noise that would otherwise slip into real visitor data.
+const ATTACK_PAYLOAD_RE = /\$\{|<script|union\s+select|\.\.\/\.\.\/|\/etc\/passwd|base64_decode|eval\(|javascript:|onerror=|onload=|jndi:/i;
 
-function isLikelyBot(ua, path) {
+function isLikelyBot(ua, path, referrer) {
   if (!ua) return true; // real browsers always send a User-Agent
   if (BOT_UA_RE.test(ua)) return true;
   if (!LOGGED_PAGES.has(path)) return true; // no human navigates to a made-up path
+  if (ATTACK_PAYLOAD_RE.test(ua) || ATTACK_PAYLOAD_RE.test(referrer)) return true;
   return false;
 }
 
 function clientIp(req) {
-  // Cloudflare sets this to the real visitor IP regardless of proxy hops in between.
+  // Cloudflare sets this to the real visitor IP regardless of proxy hops in between —
+  // but anyone who connects to the origin directly (its IP is not secret) can forge this
+  // header with arbitrary text, so it must be validated as a real IP before being trusted.
+  // Caught in production: an attacker set it to a Log4Shell/JNDI injection payload, which
+  // would otherwise have been stored verbatim as the visitor's "ip".
   const cf = req.headers['cf-connecting-ip'];
-  if (cf) return cf.trim();
+  if (cf && net.isIP(cf.trim())) return cf.trim();
   return (req.ip || '').replace(/^::ffff:/, '');
 }
 
@@ -156,8 +168,9 @@ async function enrichVisitGeo(visitId, ip) {
 function logVisit(req) {
   const ip = clientIp(req);
   const ua = req.headers['user-agent'] || '';
+  const referrer = (req.headers['referer'] || req.headers['referrer'] || '').slice(0, 300);
   const { device, browser } = parseUserAgent(ua);
-  const bot = isLikelyBot(ua, req.path);
+  const bot = isLikelyBot(ua, req.path, referrer);
   const visit = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
@@ -166,7 +179,7 @@ function logVisit(req) {
     region: '',
     country: '',
     page: req.path,
-    referrer: (req.headers['referer'] || req.headers['referrer'] || '').slice(0, 300),
+    referrer,
     device,
     browser
   };

@@ -95,11 +95,28 @@ are separate — never touch them from here, and vice versa.
    shows both as separate tables so real customer analytics stay clean while
    scan activity is still visible. If new real pages are added later, add
    them to `LOGGED_PAGES`.
-3. **Cloudflare-aware IP detection.** `clientIp()` in `server.js` prefers
-   the `CF-Connecting-IP` header (set by Cloudflare to the true visitor IP)
-   over `req.ip`, since the VM sits behind both Cloudflare and nginx.
-   `app.set('trust proxy', true)` is required for `req.ip` to be usable as
-   a fallback.
+   Also discovered a live Log4Shell/JNDI injection probe (`${${env:...}ndi...}`
+   in the Referer header) that hit `/` with a normal Chrome UA — passed the
+   UA/path checks and landed in real visitor data. Not exploitable here (this
+   app is Node, not Java/Log4j) but confirmed the classifier needed a payload
+   check, not just UA/path. `ATTACK_PAYLOAD_RE` now flags common
+   injection/exploit markers (`${`, `<script`, `union select`, path traversal,
+   `/etc/passwd`, etc.) in the UA or referrer as bot traffic — `\$\{` alone
+   catches Log4Shell even through `${env:...}` obfuscation, since a real
+   referrer never contains a literal `${`.
+3. **Cloudflare-aware IP detection, with header validation.** `clientIp()` in
+   `server.js` prefers the `CF-Connecting-IP` header (set by Cloudflare to
+   the true visitor IP) over `req.ip`, since the VM sits behind both
+   Cloudflare and nginx. `app.set('trust proxy', true)` is required for
+   `req.ip` to be usable as a fallback. The header is validated with
+   `net.isIP()` before being trusted — anyone who connects to the origin
+   directly can forge it with arbitrary text (caught in production: an
+   attacker set it to a Log4Shell payload, which would otherwise have been
+   stored verbatim as the visitor's IP). The origin is also firewalled at
+   the VM level to only accept web traffic from Cloudflare's own IP ranges,
+   so direct connections like that shouldn't reach the app at all anymore —
+   see `HANDOVER.private.md` for the firewall setup; this validation stays
+   as defense-in-depth regardless.
 4. **Visit log is capped** (`MAX_VISITS = 5000` in `server.js`) — oldest
    entries are trimmed on write so `db.json` can't grow unbounded.
 5. **`geoip-lite@2.0.3` is pinned exactly** (not `^2.0.3`) in
