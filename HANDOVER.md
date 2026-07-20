@@ -151,6 +151,22 @@ are separate — never touch them from here, and vice versa.
    every load instead (cheap at ≤15 bars); (b) Chart.js draws horizontal-bar
    array index 0 at the **top**, not the bottom — feed it data already
    sorted highest-first, don't reverse it.
+9. **New vs. returning visitors via a persistent localStorage id, reported
+   through the same stamped-id pattern as time-on-page.** `main.js` reads/
+   creates `localStorage.mfVisitorId` (a `crypto.randomUUID()`, not a
+   cookie, no fingerprinting) and POSTs it with `window.__VISIT_ID__` to
+   `/api/visit-identify`, which stamps `visit.visitorId` and computes
+   `visit.isReturning` by checking whether that `visitorId` already appears
+   on any *other* stored visit. A visitor's first-ever visit stays
+   `isReturning: false` on that record permanently — it's the identity that
+   becomes "returning" on their next visit, not retroactively their first
+   one. `uniqueVisitors` now dedupes on `visitorId ?? ip` instead of `ip`
+   alone, since IP alone both undercounts (shared mobile-carrier IPs) and
+   overcounts (same person on wifi then mobile) — falls back to `ip` for
+   visits from before this feature existed or where the identify beacon
+   never landed (JS blocked). "Returning visitors" in the summary counts
+   unique *identities* with at least one `isReturning: true` visit, not raw
+   pageviews, so one person visiting 5 times today is 1 returning visitor.
 
 ## 4. Folder structure
 

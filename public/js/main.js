@@ -113,10 +113,24 @@ document.getElementById('contact-form').addEventListener('submit', async (e) => 
 document.getElementById('year').textContent = new Date().getFullYear();
 loadGallery();
 
-// ---------- Time on page ----------
+// ---------- Time on page & returning-visitor identification ----------
 // window.__VISIT_ID__ is stamped server-side per page load (see server.js); it's absent for
 // requests the server already classified as bot traffic, so this simply does nothing for those.
 if (window.__VISIT_ID__) {
+  // A persistent anonymous id in localStorage (not a cookie, no fingerprinting) — lets the
+  // dashboard tell new visitors from returning ones. IP alone both undercounts (shared
+  // mobile-carrier IPs) and overcounts (same person on wifi then mobile) as "unique".
+  let visitorId = localStorage.getItem('mfVisitorId');
+  if (!visitorId) {
+    visitorId = crypto.randomUUID();
+    localStorage.setItem('mfVisitorId', visitorId);
+  }
+  fetch('/api/visit-identify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: window.__VISIT_ID__, visitorId })
+  }).catch(() => {});
+
   const pageOpenedAt = Date.now();
   let reported = false;
   function reportTimeOnPage() {

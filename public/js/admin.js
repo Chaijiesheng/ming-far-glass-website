@@ -203,7 +203,7 @@ async function loadLeads() {
 }
 
 // ---------- Visitors ----------
-const visitFilters = { device: '', browser: '', country: '', from: '', to: '', q: '', page: 1 };
+const visitFilters = { device: '', browser: '', country: '', visitor: '', from: '', to: '', q: '', page: 1 };
 let botsPage = 1;
 let locationsChart = null;
 
@@ -280,6 +280,7 @@ async function loadVisitors() {
   if (visitFilters.device) params.set('device', visitFilters.device);
   if (visitFilters.browser) params.set('browser', visitFilters.browser);
   if (visitFilters.country) params.set('country', visitFilters.country);
+  if (visitFilters.visitor) params.set('visitor', visitFilters.visitor);
   if (visitFilters.from) params.set('from', visitFilters.from);
   if (visitFilters.to) params.set('to', visitFilters.to);
   if (visitFilters.q) params.set('q', visitFilters.q);
@@ -290,6 +291,7 @@ async function loadVisitors() {
 
   document.getElementById('stat-total').textContent = summary.totalVisits;
   document.getElementById('stat-unique').textContent = summary.uniqueVisitors;
+  document.getElementById('stat-returning').textContent = summary.returningVisitors;
   document.getElementById('stat-today').textContent = summary.todayVisits;
   document.getElementById('stat-week').textContent = summary.weekVisits;
   document.getElementById('stat-avg-duration').textContent = formatDuration(summary.avgDuration);
@@ -319,6 +321,9 @@ async function loadVisitors() {
     const browser = document.createElement('td');
     browser.textContent = v.browser;
 
+    const visitorType = document.createElement('td');
+    visitorType.textContent = v.isReturning === true ? 'Returning' : v.isReturning === false ? 'New' : '—';
+
     const duration = document.createElement('td');
     duration.textContent = formatDuration(v.duration);
 
@@ -327,14 +332,14 @@ async function loadVisitors() {
     ref.textContent = v.referrer || '—';
     ref.title = v.referrer || '';
 
-    tr.append(date, loc, device, browser, duration, ref);
+    tr.append(date, loc, device, browser, visitorType, duration, ref);
     visBody.appendChild(tr);
   });
 
   setPagination('visits', page, pageSize, total);
 }
 
-['filter-device', 'filter-browser', 'filter-country', 'filter-from', 'filter-to'].forEach(id => {
+['filter-device', 'filter-browser', 'filter-country', 'filter-visitor', 'filter-from', 'filter-to'].forEach(id => {
   document.getElementById(id).addEventListener('change', (e) => {
     const key = id.replace('filter-', '');
     visitFilters[key] = e.target.value;
@@ -355,7 +360,8 @@ document.getElementById('filter-search').addEventListener('input', (e) => {
 });
 
 document.getElementById('filter-clear').addEventListener('click', () => {
-  visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.from = visitFilters.to = visitFilters.q = '';
+  visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.visitor =
+    visitFilters.from = visitFilters.to = visitFilters.q = '';
   visitFilters.page = 1;
   document.getElementById('filter-from').value = '';
   document.getElementById('filter-to').value = '';

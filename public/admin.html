@@ -101,11 +101,12 @@
   <div id="tab-visitors" class="tab-panel">
     <div class="panel-card">
       <h2>Website visitors</h2>
-      <p class="muted">Rough location, device, page views, and time spent — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose. Time-on-page is measured by a small script on the public site and is only ever reported as a number of seconds tied to an anonymous visit.</p>
+      <p class="muted">Rough location, device, page views, and time spent — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose. Time-on-page is measured by a small script on the public site and is only ever reported as a number of seconds tied to an anonymous visit. Returning visitors are recognized via an anonymous id stored in the visitor's browser (localStorage) — not a cookie, and never tied to any personal identity.</p>
 
       <div class="stat-row">
         <div class="stat-card"><span id="stat-total" class="stat-num">0</span><span class="stat-label">Total visits</span></div>
         <div class="stat-card"><span id="stat-unique" class="stat-num">0</span><span class="stat-label">Unique visitors</span></div>
+        <div class="stat-card"><span id="stat-returning" class="stat-num">0</span><span class="stat-label">Returning visitors</span></div>
         <div class="stat-card"><span id="stat-today" class="stat-num">0</span><span class="stat-label">Today</span></div>
         <div class="stat-card"><span id="stat-week" class="stat-num">0</span><span class="stat-label">Last 7 days</span></div>
         <div class="stat-card"><span id="stat-avg-duration" class="stat-num">—</span><span class="stat-label">Avg. time on site</span></div>
@@ -131,6 +132,13 @@
         <label>Location
           <select id="filter-country"><option value="">All</option></select>
         </label>
+        <label>Visitor
+          <select id="filter-visitor">
+            <option value="">All</option>
+            <option value="new">New</option>
+            <option value="returning">Returning</option>
+          </select>
+        </label>
         <label>From
           <input type="date" id="filter-from">
         </label>
@@ -141,7 +149,7 @@
       </div>
       <div class="table-wrap">
         <table id="visits-table">
-          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Time on site</th><th>Referrer</th></tr></thead>
+          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Visitor</th><th>Time on site</th><th>Referrer</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

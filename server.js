@@ -182,7 +182,9 @@ function logVisit(req) {
     referrer,
     device,
     browser,
-    duration: null // seconds spent on the page; filled in later by /api/visit-duration, if reported
+    duration: null, // seconds spent on the page; filled in later by /api/visit-duration, if reported
+    visitorId: null, // persistent localStorage id; filled in later by /api/visit-identify, if reported
+    isReturning: null // true/false once identified; null if never identified (JS blocked, bot, etc.)
   };
 
   if (bot) {
@@ -285,6 +287,19 @@ app.post('/api/visit-duration', (req, res) => {
   res.status(204).end();
 });
 
+app.post('/api/visit-identify', (req, res) => {
+  const { id, visitorId } = req.body || {};
+  if (typeof id !== 'string' || typeof visitorId !== 'string' || !visitorId) return res.status(400).end();
+  const cleanId = visitorId.slice(0, 100);
+  const visit = db.visits.find(v => v.id === id);
+  if (visit) {
+    visit.visitorId = cleanId;
+    visit.isReturning = db.visits.some(v => v.visitorId === cleanId && v.id !== id);
+    saveDb(db);
+  }
+  res.status(204).end();
+});
+
 // ---------------------------------------------------------------------------
 // Admin API
 // ---------------------------------------------------------------------------
@@ -379,7 +394,12 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
   const now = Date.now();
   const dayMs = 24 * 60 * 60 * 1000;
 
-  const uniqueIps = new Set(visits.map(v => v.ip)).size;
+  // Prefer the persistent visitorId (localStorage) over IP for identity — IP alone both
+  // undercounts (shared mobile-carrier/office IPs) and overcounts (same person on wifi+mobile).
+  // Falls back to IP for visits where the client-side identify beacon never landed (JS
+  // blocked, or the visit predates this feature).
+  const identityKey = v => v.visitorId || v.ip;
+  const uniqueVisitors = new Set(visits.map(identityKey)).size;
   const todayCount = visits.filter(v => now - new Date(v.timestamp).getTime() < dayMs).length;
   const weekCount = visits.filter(v => now - new Date(v.timestamp).getTime() < 7 * dayMs).length;
 
@@ -388,12 +408,24 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
   const durations = visits.map(v => v.duration).filter(d => typeof d === 'number');
   const avgDuration = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
 
+  // Returning is tracked per-identity, not per-pageview: someone's first-ever visit stays
+  // isReturning:false forever on that record, so an identity counts as returning if ANY of
+  // its visits was flagged true (i.e. they came back at least once).
+  const returningIdentities = new Map();
+  visits.forEach(v => {
+    const key = identityKey(v);
+    returningIdentities.set(key, (returningIdentities.get(key) || false) || v.isReturning === true);
+  });
+  const returningVisitors = [...returningIdentities.values()].filter(Boolean).length;
+
   // Filters (all optional, combine with AND)
   let filtered = visits;
-  const { device, browser, country, from, to, q } = req.query;
+  const { device, browser, country, from, to, q, visitor } = req.query;
   if (device) filtered = filtered.filter(v => v.device === device);
   if (browser) filtered = filtered.filter(v => v.browser === browser);
   if (country) filtered = filtered.filter(v => v.country === country);
+  if (visitor === 'returning') filtered = filtered.filter(v => v.isReturning === true);
+  if (visitor === 'new') filtered = filtered.filter(v => v.isReturning === false);
   if (from) {
     const t = new Date(from).getTime();
     if (!Number.isNaN(t)) filtered = filtered.filter(v => new Date(v.timestamp).getTime() >= t);
@@ -417,7 +449,8 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
   res.json({
     summary: {
       totalVisits: visits.length,
-      uniqueVisitors: uniqueIps,
+      uniqueVisitors,
+      returningVisitors,
       todayVisits: todayCount,
       avgDuration,
       weekVisits: weekCount,
