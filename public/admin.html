@@ -101,26 +101,27 @@
   <div id="tab-visitors" class="tab-panel">
     <div class="panel-card">
       <h2>Website visitors</h2>
-      <p class="muted">Rough location, device, and page views — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose.</p>
+      <p class="muted">Rough location, device, page views, and time spent — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose. Time-on-page is measured by a small script on the public site and is only ever reported as a number of seconds tied to an anonymous visit.</p>
 
       <div class="stat-row">
         <div class="stat-card"><span id="stat-total" class="stat-num">0</span><span class="stat-label">Total visits</span></div>
         <div class="stat-card"><span id="stat-unique" class="stat-num">0</span><span class="stat-label">Unique visitors</span></div>
         <div class="stat-card"><span id="stat-today" class="stat-num">0</span><span class="stat-label">Today</span></div>
         <div class="stat-card"><span id="stat-week" class="stat-num">0</span><span class="stat-label">Last 7 days</span></div>
+        <div class="stat-card"><span id="stat-avg-duration" class="stat-num">—</span><span class="stat-label">Avg. time on site</span></div>
       </div>
 
       <h3>Top locations</h3>
-      <div class="table-wrap">
-        <table id="locations-table">
-          <thead><tr><th>Location</th><th>Visits</th></tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="chart-wrap">
+        <canvas id="locations-chart" role="img" aria-label="Horizontal bar chart of top visitor locations by visit count">Top visitor locations by visit count.</canvas>
       </div>
       <p id="locations-empty" class="muted" hidden>No visit data yet.</p>
 
       <h3>Recent visits</h3>
       <div class="filter-bar">
+        <label>Search
+          <input type="text" id="filter-search" placeholder="Location, device, referrer…">
+        </label>
         <label>Device
           <select id="filter-device"><option value="">All</option></select>
         </label>
@@ -140,7 +141,7 @@
       </div>
       <div class="table-wrap">
         <table id="visits-table">
-          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Referrer</th></tr></thead>
+          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Time on site</th><th>Referrer</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -185,6 +186,7 @@
   </div>
 </section>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>

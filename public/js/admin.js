@@ -203,11 +203,55 @@ async function loadLeads() {
 }
 
 // ---------- Visitors ----------
-const visitFilters = { device: '', browser: '', country: '', from: '', to: '', page: 1 };
+const visitFilters = { device: '', browser: '', country: '', from: '', to: '', q: '', page: 1 };
 let botsPage = 1;
+let locationsChart = null;
 
 function locationLabel(v) {
   return [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown';
+}
+
+function formatDuration(seconds) {
+  if (seconds == null) return '—';
+  if (seconds < 60) return seconds + 's';
+  return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+}
+
+function renderLocationsChart(topLocations) {
+  const canvas = document.getElementById('locations-chart');
+  const empty = document.getElementById('locations-empty');
+  empty.hidden = topLocations.length > 0;
+  canvas.hidden = topLocations.length === 0;
+
+  // Rebuilt on every load rather than updated in place: the chart is often first created
+  // while its tab is still hidden (display: none), which sizes the canvas to 0x0 and a
+  // manual .resize() call doesn't reliably recover from that — recreating it fresh once
+  // the tab is actually visible is cheap at this data size and always sizes correctly.
+  if (locationsChart) { locationsChart.destroy(); locationsChart = null; }
+  if (!topLocations.length) return;
+
+  // Chart.js draws horizontal bars with array index 0 at the top; topLocations is already
+  // sorted highest-count-first, so using it as-is puts the highest count on top.
+  const labels = topLocations.map(r => r.key);
+  const counts = topLocations.map(r => r.count);
+
+  locationsChart = new Chart(canvas, {
+    type: 'bar',
+    data: { labels, datasets: [{ data: counts, backgroundColor: '#0e7ec2', borderRadius: 4, maxBarThickness: 22 }] },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: (ctx) => ctx.parsed.x + ' visit' + (ctx.parsed.x === 1 ? '' : 's') } }
+      },
+      scales: {
+        x: { beginAtZero: true, ticks: { precision: 0, color: '#46586a' }, grid: { color: '#e8eef3' } },
+        y: { ticks: { color: '#16232e' }, grid: { display: false } }
+      }
+    }
+  });
 }
 
 function fillSelectOptions(select, values, current) {
@@ -238,6 +282,7 @@ async function loadVisitors() {
   if (visitFilters.country) params.set('country', visitFilters.country);
   if (visitFilters.from) params.set('from', visitFilters.from);
   if (visitFilters.to) params.set('to', visitFilters.to);
+  if (visitFilters.q) params.set('q', visitFilters.q);
 
   const data = await api('/api/admin/visits?' + params.toString()).catch(() => null);
   if (!data) return;
@@ -247,24 +292,13 @@ async function loadVisitors() {
   document.getElementById('stat-unique').textContent = summary.uniqueVisitors;
   document.getElementById('stat-today').textContent = summary.todayVisits;
   document.getElementById('stat-week').textContent = summary.weekVisits;
+  document.getElementById('stat-avg-duration').textContent = formatDuration(summary.avgDuration);
 
   fillSelectOptions(document.getElementById('filter-device'), filterOptions.devices, visitFilters.device);
   fillSelectOptions(document.getElementById('filter-browser'), filterOptions.browsers, visitFilters.browser);
   fillSelectOptions(document.getElementById('filter-country'), filterOptions.countries, visitFilters.country);
 
-  const locBody = document.querySelector('#locations-table tbody');
-  const locEmpty = document.getElementById('locations-empty');
-  locBody.innerHTML = '';
-  locEmpty.hidden = summary.topLocations.length > 0;
-  summary.topLocations.forEach(row => {
-    const tr = document.createElement('tr');
-    const loc = document.createElement('td');
-    loc.textContent = row.key;
-    const cnt = document.createElement('td');
-    cnt.textContent = row.count;
-    tr.append(loc, cnt);
-    locBody.appendChild(tr);
-  });
+  renderLocationsChart(summary.topLocations);
 
   const visBody = document.querySelector('#visits-table tbody');
   const visEmpty = document.getElementById('visits-empty');
@@ -285,12 +319,15 @@ async function loadVisitors() {
     const browser = document.createElement('td');
     browser.textContent = v.browser;
 
+    const duration = document.createElement('td');
+    duration.textContent = formatDuration(v.duration);
+
     const ref = document.createElement('td');
     ref.className = 'referrer';
     ref.textContent = v.referrer || '—';
     ref.title = v.referrer || '';
 
-    tr.append(date, loc, device, browser, ref);
+    tr.append(date, loc, device, browser, duration, ref);
     visBody.appendChild(tr);
   });
 
@@ -306,11 +343,23 @@ async function loadVisitors() {
   });
 });
 
+let searchDebounce = null;
+document.getElementById('filter-search').addEventListener('input', (e) => {
+  clearTimeout(searchDebounce);
+  const value = e.target.value;
+  searchDebounce = setTimeout(() => {
+    visitFilters.q = value;
+    visitFilters.page = 1;
+    loadVisitors();
+  }, 350);
+});
+
 document.getElementById('filter-clear').addEventListener('click', () => {
-  visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.from = visitFilters.to = '';
+  visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.from = visitFilters.to = visitFilters.q = '';
   visitFilters.page = 1;
   document.getElementById('filter-from').value = '';
   document.getElementById('filter-to').value = '';
+  document.getElementById('filter-search').value = '';
   loadVisitors();
 });
 

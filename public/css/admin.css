@@ -65,25 +65,27 @@
 .btn-danger:hover { background: #c43d3d; border-color: #c43d3d; color: #fff; }
 
 .table-wrap { overflow-x: auto; }
-#leads-table, #visits-table, #locations-table, #bots-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#leads-table, #visits-table, #bots-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 #leads-table th, #leads-table td,
 #visits-table th, #visits-table td,
-#locations-table th, #locations-table td,
 #bots-table th, #bots-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-#leads-table th, #visits-table th, #locations-table th, #bots-table th { color: var(--ink-soft); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+#leads-table th, #visits-table th, #bots-table th { color: var(--ink-soft); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
 #leads-table td.msg { max-width: 320px; white-space: pre-wrap; }
 #leads-table a { color: var(--accent); font-weight: 600; text-decoration: none; }
 #visits-table td.referrer { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bots-table td.path { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 13px; }
+
+.chart-wrap { position: relative; width: 100%; height: 320px; margin-bottom: 8px; }
 
 .filter-bar {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
   margin: 14px 0; padding: 14px; background: #fbfdff; border: 1px solid var(--line); border-radius: 10px;
 }
 .filter-bar label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
-.filter-bar select, .filter-bar input[type="date"] {
+.filter-bar select, .filter-bar input[type="date"], .filter-bar input[type="text"] {
   font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff;
 }
+.filter-bar input[type="text"] { min-width: 180px; }
 .filter-bar .btn-small { padding: 8px 14px; font-size: 13px; }
 
 .pagination { display: flex; align-items: center; gap: 12px; margin-top: 14px; }

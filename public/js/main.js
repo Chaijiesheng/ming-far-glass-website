@@ -112,3 +112,23 @@ document.getElementById('contact-form').addEventListener('submit', async (e) => 
 // ---------- Misc ----------
 document.getElementById('year').textContent = new Date().getFullYear();
 loadGallery();
+
+// ---------- Time on page ----------
+// window.__VISIT_ID__ is stamped server-side per page load (see server.js); it's absent for
+// requests the server already classified as bot traffic, so this simply does nothing for those.
+if (window.__VISIT_ID__) {
+  const pageOpenedAt = Date.now();
+  let reported = false;
+  function reportTimeOnPage() {
+    if (reported) return;
+    const seconds = Math.round((Date.now() - pageOpenedAt) / 1000);
+    if (seconds < 1) return;
+    reported = true;
+    const payload = new Blob([JSON.stringify({ id: window.__VISIT_ID__, seconds })], { type: 'application/json' });
+    navigator.sendBeacon('/api/visit-duration', payload);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') reportTimeOnPage();
+  });
+  window.addEventListener('pagehide', reportTimeOnPage);
+}

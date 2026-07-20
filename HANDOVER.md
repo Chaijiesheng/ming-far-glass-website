@@ -124,6 +124,33 @@ are separate — never touch them from here, and vice versa.
    the Node 20 this project (and its production VM) actually uses — pinning
    avoids an untested future minor/patch bump silently requiring a real
    Node 24 feature.
+7. **Time-on-page via a stamped visit id, not request correlation.** `/` and
+   `/index.html` are served through a dedicated route (`server.js`) instead
+   of the static middleware, specifically so the just-logged visit's `id`
+   can be injected into the HTML as `window.__VISIT_ID__` before it's sent.
+   `public/js/main.js` starts a timer on load and reports elapsed seconds via
+   `navigator.sendBeacon('/api/visit-duration', ...)` on `visibilitychange`
+   (tab hidden) or `pagehide` (navigating away/closing) — `sendBeacon` is used
+   specifically because it reliably fires even as the page is being torn
+   down, unlike a normal `fetch`. Bot-classified requests get no id, so the
+   tracking script does nothing for them — this was the simpler alternative
+   to trying to correlate a separate beacon request back to its page-load by
+   IP/time proximity, which would be racy with multiple simultaneous visitors.
+   The endpoint takes an arbitrary `{id, seconds}` with no auth, but `id`s are
+   `crypto.randomUUID()` (unguessable) and `seconds` is clamped
+   (`MAX_TRACKED_SECONDS`), so abuse only ever inflates one already-anonymous
+   visit's duration — low enough impact not to warrant more than that.
+8. **Top locations render as a Chart.js horizontal bar chart** (loaded via
+   CDN in `admin.html`, only on the admin page — never shipped to public
+   visitors). Two non-obvious Chart.js gotchas hit during development, both
+   in `renderLocationsChart()` in `admin.js`: (a) the chart is often first
+   created while its tab panel is still `display: none` (Visitors isn't the
+   default tab), which sizes the canvas to 0×0 — calling `.update()` or even
+   an explicit `.resize()` on the existing instance does **not** reliably
+   recover from this, so the chart is destroyed and rebuilt from scratch on
+   every load instead (cheap at ≤15 bars); (b) Chart.js draws horizontal-bar
+   array index 0 at the **top**, not the bottom — feed it data already
+   sorted highest-first, don't reverse it.
 
 ## 4. Folder structure
 

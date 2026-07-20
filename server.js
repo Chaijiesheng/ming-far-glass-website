@@ -181,7 +181,8 @@ function logVisit(req) {
     page: req.path,
     referrer,
     device,
-    browser
+    browser,
+    duration: null // seconds spent on the page; filled in later by /api/visit-duration, if reported
   };
 
   if (bot) {
@@ -192,21 +193,37 @@ function logVisit(req) {
     db.botTraffic.push(visit);
     if (db.botTraffic.length > MAX_BOT_VISITS) db.botTraffic.splice(0, db.botTraffic.length - MAX_BOT_VISITS);
     saveDb(db);
-    return;
+    return null;
   }
 
   db.visits.push(visit);
   if (db.visits.length > MAX_VISITS) db.visits.splice(0, db.visits.length - MAX_VISITS);
   saveDb(db);
   if (ip && !PRIVATE_IP_RE.test(ip)) enrichVisitGeo(visit.id, ip);
+  return visit.id;
 }
 
 app.use((req, res, next) => {
-  if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/admin') &&
-      !req.path.startsWith('/uploads') && !STATIC_ASSET_RE.test(req.path)) {
+  if (req.method === 'GET' && !LOGGED_PAGES.has(req.path) && !req.path.startsWith('/api') &&
+      !req.path.startsWith('/admin') && !req.path.startsWith('/uploads') && !STATIC_ASSET_RE.test(req.path)) {
     logVisit(req);
   }
   next();
+});
+
+// "/" and "/index.html" are served through a route (not the static middleware below) so the
+// just-created visit id can be stamped into the page — main.js reads window.__VISIT_ID__ to
+// report time-on-page back via /api/visit-duration. Bot-classified requests get no id (null),
+// so the tracking script simply does nothing for them.
+app.get(['/', '/index.html'], (req, res) => {
+  const visitId = logVisit(req);
+  fs.readFile(path.join(__dirname, 'public', 'index.html'), 'utf8', (err, html) => {
+    if (err) return res.status(500).end();
+    const tagged = visitId
+      ? html.replace('<head>', '<head>\n  <script>window.__VISIT_ID__ = ' + JSON.stringify(visitId) + ';</script>')
+      : html;
+    res.type('html').send(tagged);
+  });
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
@@ -252,6 +269,20 @@ app.post('/api/contact', (req, res) => {
   db.leads.push(lead);
   saveDb(db);
   res.json({ ok: true });
+});
+
+const MAX_TRACKED_SECONDS = 4 * 60 * 60; // clamp — a beacon reporting longer than this is bogus
+
+app.post('/api/visit-duration', (req, res) => {
+  const { id, seconds } = req.body || {};
+  const s = Number(seconds);
+  if (typeof id !== 'string' || !Number.isFinite(s) || s < 0) return res.status(400).end();
+  const visit = db.visits.find(v => v.id === id);
+  if (visit) {
+    visit.duration = Math.min(Math.round(s), MAX_TRACKED_SECONDS);
+    saveDb(db);
+  }
+  res.status(204).end();
 });
 
 // ---------------------------------------------------------------------------
@@ -354,10 +385,12 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
 
   const topLocations = countBy(visits, v => [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown');
   const deviceBreakdown = countBy(visits, v => v.device);
+  const durations = visits.map(v => v.duration).filter(d => typeof d === 'number');
+  const avgDuration = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
 
   // Filters (all optional, combine with AND)
   let filtered = visits;
-  const { device, browser, country, from, to } = req.query;
+  const { device, browser, country, from, to, q } = req.query;
   if (device) filtered = filtered.filter(v => v.device === device);
   if (browser) filtered = filtered.filter(v => v.browser === browser);
   if (country) filtered = filtered.filter(v => v.country === country);
@@ -369,6 +402,15 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
     const t = new Date(to).getTime() + dayMs - 1; // include the whole "to" day
     if (!Number.isNaN(t)) filtered = filtered.filter(v => new Date(v.timestamp).getTime() <= t);
   }
+  if (q) {
+    const needle = String(q).trim().toLowerCase();
+    if (needle) {
+      filtered = filtered.filter(v =>
+        [v.city, v.region, v.country, v.device, v.browser, v.referrer, v.ip, v.page]
+          .some(field => (field || '').toLowerCase().includes(needle))
+      );
+    }
+  }
 
   const { items, total, page, pageSize } = paginate(filtered.slice().reverse(), req);
 
@@ -377,6 +419,7 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
       totalVisits: visits.length,
       uniqueVisitors: uniqueIps,
       todayVisits: todayCount,
+      avgDuration,
       weekVisits: weekCount,
       topLocations,
       deviceBreakdown
