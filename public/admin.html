@@ -101,16 +101,19 @@
   <div id="tab-visitors" class="tab-panel">
     <div class="panel-card">
       <h2>Website visitors</h2>
-      <p class="muted">Rough location, device, page views, and time spent — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose. Time-on-page is measured by a small script on the public site and is only ever reported as a number of seconds tied to an anonymous visit. Returning visitors are recognized via an anonymous id stored in the visitor's browser (localStorage) — not a cookie, and never tied to any personal identity. Traffic sources are grouped from the page each visitor arrived from (e.g. Google, Facebook, direct).</p>
+      <p class="muted">Rough location, device, page views, and time spent — helps you see where interest in your products is coming from. IP addresses and city/state-level location only; no personal identity is captured. Location is resolved via an IP lookup service (ip-api.com), so visitor IPs are shared with that provider for this purpose. Time-on-page is measured by a small script on the public site and is only ever reported as a number of seconds tied to an anonymous visit. Returning visitors are recognized via an anonymous id stored in the visitor's browser (localStorage) — not a cookie, and never tied to any personal identity. Traffic sources are grouped from the page each visitor arrived from (e.g. Google, Facebook, direct). A visit is marked "converted" if that visitor clicked the phone number, clicked WhatsApp, or submitted the contact form — no message or contact details are attached, just that it happened.</p>
 
       <div class="stat-row">
         <div class="stat-card"><span id="stat-total" class="stat-num">0</span><span class="stat-label">Total visits</span></div>
         <div class="stat-card"><span id="stat-unique" class="stat-num">0</span><span class="stat-label">Unique visitors</span></div>
         <div class="stat-card"><span id="stat-returning" class="stat-num">0</span><span class="stat-label">Returning visitors</span></div>
+        <div class="stat-card"><span id="stat-conversions" class="stat-num">0</span><span class="stat-label">Conversions</span></div>
+        <div class="stat-card"><span id="stat-conversion-rate" class="stat-num">0%</span><span class="stat-label">Conversion rate</span></div>
         <div class="stat-card"><span id="stat-today" class="stat-num">0</span><span class="stat-label">Today</span></div>
         <div class="stat-card"><span id="stat-week" class="stat-num">0</span><span class="stat-label">Last 7 days</span></div>
         <div class="stat-card"><span id="stat-avg-duration" class="stat-num">—</span><span class="stat-label">Avg. time on site</span></div>
       </div>
+      <p id="conversions-by-type" class="muted"></p>
 
       <div class="chart-grid">
         <div>
@@ -126,6 +129,13 @@
             <canvas id="sources-chart" role="img" aria-label="Horizontal bar chart of top traffic sources by visit count">Top traffic sources by visit count.</canvas>
           </div>
           <p id="sources-empty" class="muted" hidden>No visit data yet.</p>
+        </div>
+        <div>
+          <h3>Top converting locations</h3>
+          <div class="chart-wrap">
+            <canvas id="converting-locations-chart" role="img" aria-label="Horizontal bar chart of locations by number of conversions">Top locations by number of conversions.</canvas>
+          </div>
+          <p id="converting-locations-empty" class="muted" hidden>No conversions yet.</p>
         </div>
       </div>
 
@@ -156,11 +166,15 @@
         <label>To
           <input type="date" id="filter-to">
         </label>
+        <label class="filter-checkbox">
+          <input type="checkbox" id="filter-converted">
+          Converted only
+        </label>
         <button type="button" id="filter-clear" class="btn btn-small">Clear filters</button>
       </div>
       <div class="table-wrap">
         <table id="visits-table">
-          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Visitor</th><th>Time on site</th><th>Referrer</th></tr></thead>
+          <thead><tr><th>Date</th><th>Location</th><th>Device</th><th>Browser</th><th>Visitor</th><th>Converted</th><th>Time on site</th><th>Referrer</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

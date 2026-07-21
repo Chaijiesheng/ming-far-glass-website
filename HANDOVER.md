@@ -180,6 +180,24 @@ are separate — never touch them from here, and vice versa.
     unlike time-on-page/visitor-id, no historical data is "unknown" here.
     Rendered with the same `renderBarChart()` helper as Top locations
     (`admin.js`), now shared between both charts.
+11. **Conversion tracking answers "did this visit lead to contact", not
+    just "did they browse".** Three actions count as a conversion — phone
+    click (`a[href^="tel:"]`), WhatsApp click (`a[href*="wa.me"]`), and a
+    successful contact-form submit — each reported via the same stamped-
+    `window.__VISIT_ID__` pattern as time-on-page/visitor-id, appended to
+    `visit.conversions` (an array, not a single flag, so a visit that both
+    called *and* submitted the form keeps both events — `{type,
+    timestamp}` each). "Conversion rate" in the summary is per-visit
+    (`conversions.length > 0`), not per-click, so two calls from the same
+    visit still count as one converting visit; `conversionsByType` counts
+    raw click/submit events instead, since "14 WhatsApp clicks" is the more
+    useful engagement number there. `topConvertingLocations` mirrors
+    `topLocations` but scoped to converted visits only — directly answers
+    "which state actually reaches out", not just "which state looks" —
+    rendered as a third chart alongside Top locations/Top sources. The
+    `/api/visit-conversion` endpoint takes no message or contact details,
+    only `{id, type}` — the actual enquiry content still only ever reaches
+    `/api/contact` → `db.leads`, entirely separate from this.
 
 ## 4. Folder structure
 

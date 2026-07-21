@@ -101,12 +101,28 @@ document.getElementById('contact-form').addEventListener('submit', async (e) => 
     status.textContent = t('form.success');
     status.className = 'form-status ok';
     form.reset();
+    trackConversion('form');
   } catch (err) {
     status.textContent = err.message || t('form.errFail');
     status.className = 'form-status err';
   } finally {
     btn.disabled = false;
   }
+});
+
+// ---------- Conversion tracking (phone / WhatsApp clicks, contact form submits) ----------
+// window.__VISIT_ID__ is stamped server-side per page load (see server.js); it's absent for
+// requests already classified as bot traffic, so this quietly does nothing for those.
+function trackConversion(type) {
+  if (!window.__VISIT_ID__) return;
+  const payload = new Blob([JSON.stringify({ id: window.__VISIT_ID__, type })], { type: 'application/json' });
+  navigator.sendBeacon('/api/visit-conversion', payload);
+}
+document.querySelectorAll('a[href^="tel:"]').forEach(a => {
+  a.addEventListener('click', () => trackConversion('phone'));
+});
+document.querySelectorAll('a[href*="wa.me"], a[href*="whatsapp.com"]').forEach(a => {
+  a.addEventListener('click', () => trackConversion('whatsapp'));
 });
 
 // ---------- Misc ----------

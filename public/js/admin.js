@@ -203,9 +203,9 @@ async function loadLeads() {
 }
 
 // ---------- Visitors ----------
-const visitFilters = { device: '', browser: '', country: '', visitor: '', from: '', to: '', q: '', page: 1 };
+const visitFilters = { device: '', browser: '', country: '', visitor: '', converted: false, from: '', to: '', q: '', page: 1 };
 let botsPage = 1;
-const barCharts = { locations: null, sources: null };
+const barCharts = { locations: null, sources: null, convertingLocations: null };
 
 function locationLabel(v) {
   return [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown';
@@ -275,12 +275,32 @@ function setPagination(prefix, page, pageSize, total) {
   document.getElementById(prefix + '-next').disabled = page >= totalPages;
 }
 
+const CONVERSION_LABELS = { phone: 'Phone', whatsapp: 'WhatsApp', form: 'Form' };
+const CONVERSION_ACTION_LABELS = { phone: 'call', whatsapp: 'WhatsApp click', form: 'form submission' };
+
+function conversionLabel(v) {
+  if (!v.conversions || !v.conversions.length) return '—';
+  const types = [...new Set(v.conversions.map(c => c.type))];
+  return types.map(t => CONVERSION_LABELS[t] || t).join(', ');
+}
+
+function formatConversionsByType(rows) {
+  if (!rows.length) return '';
+  return rows
+    .map(r => {
+      const label = CONVERSION_ACTION_LABELS[r.key] || (r.key + ' click');
+      return `${r.count} ${label}${r.count === 1 ? '' : 's'}`;
+    })
+    .join(' · ');
+}
+
 async function loadVisitors() {
   const params = new URLSearchParams({ page: visitFilters.page, pageSize: 20 });
   if (visitFilters.device) params.set('device', visitFilters.device);
   if (visitFilters.browser) params.set('browser', visitFilters.browser);
   if (visitFilters.country) params.set('country', visitFilters.country);
   if (visitFilters.visitor) params.set('visitor', visitFilters.visitor);
+  if (visitFilters.converted) params.set('converted', 'true');
   if (visitFilters.from) params.set('from', visitFilters.from);
   if (visitFilters.to) params.set('to', visitFilters.to);
   if (visitFilters.q) params.set('q', visitFilters.q);
@@ -292,9 +312,12 @@ async function loadVisitors() {
   document.getElementById('stat-total').textContent = summary.totalVisits;
   document.getElementById('stat-unique').textContent = summary.uniqueVisitors;
   document.getElementById('stat-returning').textContent = summary.returningVisitors;
+  document.getElementById('stat-conversions').textContent = summary.totalConversions;
+  document.getElementById('stat-conversion-rate').textContent = summary.conversionRate + '%';
   document.getElementById('stat-today').textContent = summary.todayVisits;
   document.getElementById('stat-week').textContent = summary.weekVisits;
   document.getElementById('stat-avg-duration').textContent = formatDuration(summary.avgDuration);
+  document.getElementById('conversions-by-type').textContent = formatConversionsByType(summary.conversionsByType);
 
   fillSelectOptions(document.getElementById('filter-device'), filterOptions.devices, visitFilters.device);
   fillSelectOptions(document.getElementById('filter-browser'), filterOptions.browsers, visitFilters.browser);
@@ -302,6 +325,7 @@ async function loadVisitors() {
 
   renderBarChart('locations', 'locations-chart', 'locations-empty', summary.topLocations);
   renderBarChart('sources', 'sources-chart', 'sources-empty', summary.topSources);
+  renderBarChart('convertingLocations', 'converting-locations-chart', 'converting-locations-empty', summary.topConvertingLocations);
 
   const visBody = document.querySelector('#visits-table tbody');
   const visEmpty = document.getElementById('visits-empty');
@@ -325,6 +349,9 @@ async function loadVisitors() {
     const visitorType = document.createElement('td');
     visitorType.textContent = v.isReturning === true ? 'Returning' : v.isReturning === false ? 'New' : '—';
 
+    const converted = document.createElement('td');
+    converted.textContent = conversionLabel(v);
+
     const duration = document.createElement('td');
     duration.textContent = formatDuration(v.duration);
 
@@ -333,7 +360,7 @@ async function loadVisitors() {
     ref.textContent = v.referrer || '—';
     ref.title = v.referrer || '';
 
-    tr.append(date, loc, device, browser, visitorType, duration, ref);
+    tr.append(date, loc, device, browser, visitorType, converted, duration, ref);
     visBody.appendChild(tr);
   });
 
@@ -360,13 +387,21 @@ document.getElementById('filter-search').addEventListener('input', (e) => {
   }, 350);
 });
 
+document.getElementById('filter-converted').addEventListener('change', (e) => {
+  visitFilters.converted = e.target.checked;
+  visitFilters.page = 1;
+  loadVisitors();
+});
+
 document.getElementById('filter-clear').addEventListener('click', () => {
   visitFilters.device = visitFilters.browser = visitFilters.country = visitFilters.visitor =
     visitFilters.from = visitFilters.to = visitFilters.q = '';
+  visitFilters.converted = false;
   visitFilters.page = 1;
   document.getElementById('filter-from').value = '';
   document.getElementById('filter-to').value = '';
   document.getElementById('filter-search').value = '';
+  document.getElementById('filter-converted').checked = false;
   loadVisitors();
 });
 

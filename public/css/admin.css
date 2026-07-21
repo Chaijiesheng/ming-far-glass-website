@@ -86,6 +86,10 @@
 .filter-bar select, .filter-bar input[type="date"], .filter-bar input[type="text"] {
   font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff;
 }
+.filter-bar label.filter-checkbox {
+  display: flex; flex-direction: row; align-items: center; gap: 6px; padding-bottom: 9px;
+}
+.filter-bar label.filter-checkbox input { width: auto; }
 .filter-bar input[type="text"] { min-width: 180px; }
 .filter-bar .btn-small { padding: 8px 14px; font-size: 13px; }
 

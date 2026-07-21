@@ -184,7 +184,8 @@ function logVisit(req) {
     browser,
     duration: null, // seconds spent on the page; filled in later by /api/visit-duration, if reported
     visitorId: null, // persistent localStorage id; filled in later by /api/visit-identify, if reported
-    isReturning: null // true/false once identified; null if never identified (JS blocked, bot, etc.)
+    isReturning: null, // true/false once identified; null if never identified (JS blocked, bot, etc.)
+    conversions: [] // { type: 'phone'|'whatsapp'|'form', timestamp } — appended by /api/visit-conversion
   };
 
   if (bot) {
@@ -295,6 +296,20 @@ app.post('/api/visit-identify', (req, res) => {
   if (visit) {
     visit.visitorId = cleanId;
     visit.isReturning = db.visits.some(v => v.visitorId === cleanId && v.id !== id);
+    saveDb(db);
+  }
+  res.status(204).end();
+});
+
+const CONVERSION_TYPES = new Set(['phone', 'whatsapp', 'form']);
+
+app.post('/api/visit-conversion', (req, res) => {
+  const { id, type } = req.body || {};
+  if (typeof id !== 'string' || !CONVERSION_TYPES.has(type)) return res.status(400).end();
+  const visit = db.visits.find(v => v.id === id);
+  if (visit) {
+    if (!visit.conversions) visit.conversions = []; // migrate visits recorded before this feature
+    visit.conversions.push({ type, timestamp: new Date().toISOString() });
     saveDb(db);
   }
   res.status(204).end();
@@ -462,14 +477,27 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
   });
   const returningVisitors = [...returningIdentities.values()].filter(Boolean).length;
 
+  // Conversion rate is per-visit (did this visit lead to any contact action), not per-click —
+  // someone clicking "Call" twice is still one converting visit. conversionsByType counts raw
+  // events instead, since "14 WhatsApp clicks" is a more useful engagement number than "9 visits
+  // that included a WhatsApp click".
+  const convertedVisits = visits.filter(v => v.conversions && v.conversions.length > 0);
+  const totalConversions = convertedVisits.length;
+  const conversionRate = visits.length ? Math.round((totalConversions / visits.length) * 1000) / 10 : 0;
+  const conversionsByType = countBy(visits.flatMap(v => v.conversions || []), c => c.type);
+  // Same shape as topLocations, but scoped to visits that actually converted — "who reached
+  // out", not just "who looked".
+  const topConvertingLocations = countBy(convertedVisits, v => [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Unknown');
+
   // Filters (all optional, combine with AND)
   let filtered = visits;
-  const { device, browser, country, from, to, q, visitor } = req.query;
+  const { device, browser, country, from, to, q, visitor, converted } = req.query;
   if (device) filtered = filtered.filter(v => v.device === device);
   if (browser) filtered = filtered.filter(v => v.browser === browser);
   if (country) filtered = filtered.filter(v => v.country === country);
   if (visitor === 'returning') filtered = filtered.filter(v => v.isReturning === true);
   if (visitor === 'new') filtered = filtered.filter(v => v.isReturning === false);
+  if (converted === 'true') filtered = filtered.filter(v => v.conversions && v.conversions.length > 0);
   if (from) {
     const t = new Date(from).getTime();
     if (!Number.isNaN(t)) filtered = filtered.filter(v => new Date(v.timestamp).getTime() >= t);
@@ -500,7 +528,11 @@ app.get('/api/admin/visits', requireAdmin, (req, res) => {
       weekVisits: weekCount,
       topLocations,
       topSources,
-      deviceBreakdown
+      topConvertingLocations,
+      deviceBreakdown,
+      totalConversions,
+      conversionRate,
+      conversionsByType
     },
     filterOptions: {
       devices: [...new Set(visits.map(v => v.device))].filter(Boolean).sort(),
